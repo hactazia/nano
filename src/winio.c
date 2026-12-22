@@ -1740,8 +1740,10 @@ void wipe_statusbar(void)
 void blank_bottombars(void)
 {
 	if (!ISSET(NO_HELP) && LINES > 5) {
-		blank_row(footwin, 1);
-		blank_row(footwin, 2);
+		wattron(footwin, interface_color_pair[FUNCTION_TAG]);
+		mvwprintw(footwin, 1, 0, "%*s", COLS, " ");
+		mvwprintw(footwin, 2, 0, "%*s", COLS, " ");
+		wattroff(footwin, interface_color_pair[FUNCTION_TAG]);
 	}
 }
 
@@ -2300,7 +2302,6 @@ void statusline(message_type importance, const char *msg, ...)
 	bool showed_whitespace = ISSET(WHITESPACE_DISPLAY);
 	static size_t start_col = 0;
 	char *compound, *message;
-	bool bracketed;
 	int colorpair;
 	va_list ap;
 
@@ -2375,16 +2376,23 @@ void statusline(message_type importance, const char *msg, ...)
 		SET(WHITESPACE_DISPLAY);
 
 	start_col = (COLS - breadth(message)) / 2;
-	bracketed = (start_col > 1);
 
-	wmove(footwin, 0, (bracketed ? start_col - 2 : start_col));
-	wattron(footwin, colorpair);
-	if (bracketed)
-		waddstr(footwin, "[ ");
-	waddstr(footwin, message);
-	if (bracketed)
-		waddstr(footwin, " ]");
-	wattroff(footwin, colorpair);
+	/* custom-arch : bande de couleur juste autour du texte (un caractère de
+	 * marge de chaque côté), sans crochets. */
+	{
+		size_t pad_left = (start_col > 0 ? start_col - 1 : 0);
+		size_t pad_right = start_col + breadth(message);
+		if (pad_right < COLS)
+			pad_right++;
+
+		wattron(footwin, colorpair);
+		wmove(footwin, 0, pad_left);
+		for (size_t column = pad_left; column < pad_right; column++)
+			waddch(footwin, ' ');
+		wmove(footwin, 0, start_col);
+		waddstr(footwin, message);
+		wattroff(footwin, colorpair);
+	}
 
 	/* Push the message to the screen straightaway. */
 	wrefresh(footwin);
@@ -2426,8 +2434,8 @@ void post_one_key(const char *keystroke, const char *tag, int width)
 	if (width < 2)
 		return;
 
-	waddch(footwin, ' ');
 	wattron(footwin, interface_color_pair[FUNCTION_TAG]);
+	waddch(footwin, ' ');
 	waddnstr(footwin, tag, actual_x(tag, width - 1));
 	wattroff(footwin, interface_color_pair[FUNCTION_TAG]);
 }
